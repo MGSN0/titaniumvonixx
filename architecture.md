@@ -6,11 +6,11 @@ Vitrine estática em HTML semântico, Tailwind CSS por CDN e JavaScript em módu
 
 O catálogo público é carregado de `produtos` e atualizado por Realtime. A autenticação de cliente usa e-mail/senha via Supabase Auth; os provedores Google, Microsoft/Azure e Apple usam OAuth real quando habilitados e provisionados no Dashboard. “Meus Dados” atualiza `perfis_clientes`, e histórico lista pedidos vinculados ao usuário. A autorização de administração exige `is_admin` no perfil e RLS/RPC; a senha SHA-256 e o parâmetro `tvx_painel=8526` são apenas barreira visual adicional e não representam segredo confiável.
 
-A árvore inclui `index.html`, `styles.css`, `src/app.mjs` (interações), `src/core.mjs` (regras puras), `src/accounts.mjs` (helpers de identidade), `src/supabase-data.mjs` (SDK/conversões e queries), `src/delivery.mjs` (tarifação e estimativa Haversine reutilizáveis), `supabase/setup.sql` (schema, dados, RLS e RPCs), `tests/` e `assets/logo.png` original. Carrinho, endereço/distância temporários e configuração Pix continuam no `localStorage`; não se guarda mais sessão ou contas manuais no `localStorage`.
+A árvore inclui `index.html`, `styles.css`, `src/app.mjs` (interações), `src/core.mjs` (regras puras), `src/accounts.mjs` (helpers de identidade), `src/supabase-data.mjs` (SDK/conversões e queries), `src/delivery.mjs` (tarifação) e `src/maps.mjs` (consulta ao proxy Directions e escolha da rota mais rápida), `supabase/setup.sql` (schema, dados, RLS e RPCs), `tests/` e `assets/logo.png` original. Carrinho, endereço/distância temporários e configuração Pix continuam no `localStorage`; não se guarda mais sessão ou contas manuais no `localStorage`.
 
 O pedido é salvo no Postgres antes de abrir o WhatsApp ou mostrar meios de pagamento. A criação calcula os itens/preços novamente a partir do banco. Estoque só é baixado ao confirmar pagamento manualmente no Admin; a RPC bloqueia pedido, atualiza saldo condicionalmente e muda status na mesma transação para evitar baixas parciais ou estoque negativo. Cancelamentos não mudam o estoque. Isso não é confirmação bancária. O pagamento por cartão segue apenas demonstrativo, sem adquirente.
 
-Frete de entrega é calculado com `Math.floor` sobre os km informados pelo cliente ou estimados por Haversine entre o GPS e a loja (-3.8168, -38.5542), multiplicados por 1,25 como correção urbana aproximada. A estimativa não consulta API/serviço de rotas e não garante o percurso real. Até 20 km inteiros custa R$ 0,50/km; acima de 20, R$ 1,00/km, somente ida. Retirada não tem frete. PIX BR Code segue local com valor calculado e usa QRServer para a imagem; os dados do recebedor permanecem configuração local até existir armazenamento administrativo remoto.
+Frete de entrega é calculado nos bastidores a partir da rota obtida pelo proxy Directions (origem: endereço informado ou coordenadas GPS; destino: loja). Solicitam-se rotas alternativas de carro e seleciona-se a de menor duração de trânsito, usando duração normal como fallback; `Math.floor(metros/1000)` define os km tarifáveis. A distância e a fórmula não são mostradas na interface. Até 20 km inteiros custa R$ 0,50/km; acima de 20, R$ 1,00/km, somente ida. Retirada não tem frete. PIX BR Code segue local com valor calculado e usa QRServer para a imagem; os dados do recebedor permanecem configuração local até existir armazenamento administrativo remoto.
 
 ## Alternativas visuais consideradas
 
@@ -28,9 +28,9 @@ Escolha: oficina editorial premium. As probabilidades são deliberadamente baixa
 
 **Color Philosophy:** azul profundo (`#0369a1`) comunica domínio técnico; azul vivo (`#0284c7`) e ciano (`#06b6d4`) sugerem brilho e água; branco e cinza-gelo dão a sensação de superfície limpa; marinho (`#0f172a`) ancora legibilidade; verde (`#16a34a`) fica reservado para WhatsApp.
 
-**Layout Paradigm:** cabeçalho compacto fixo, hero editorial assimétrico, faixa horizontal de marcas, filtros como trilho de chips rolável, catálogo em cards responsivos, carrinho como drawer lateral e administração/checkout em modais concentrados.
+**Layout Paradigm:** cabeçalho compacto fixo, hero limpo e responsivo com título, marcas e chamada para catálogo, faixa horizontal de marcas, filtros como trilho de chips rolável, catálogo em cards responsivos, carrinho como drawer lateral e administração/checkout em modais concentrados.
 
-**Signature Elements:** filete ciano que imita reflexo de verniz; selo circular de detalhe automotivo no hero; etiquetas compactas de marca e categoria.
+**Signature Elements:** acento ciano no título principal do hero; superfícies azul-marinho de alto contraste; etiquetas compactas de marca e categoria.
 
 **Interaction Philosophy:** ações com rótulos explícitos; feedback imediato para adicionar/remover; busca e filtros sem recarregar; modais fecham pelo botão, Escape e backdrop; carrinho persiste localmente e o catálogo remoto sincroniza com Supabase.
 

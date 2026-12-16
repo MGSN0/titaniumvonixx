@@ -7,7 +7,7 @@ Manter a vitrine responsiva existente, preservando o logo original e a identidad
 ## Loja e catálogo
 
 - Cabeçalho com logo, busca, carrinho e conta do cliente; sem botão Admin visível. A rota secreta existente `?tvx_painel=8526` abre a entrada do Admin.
-- Preservar hero, marcas, filtros, catálogo, cores, checkout Pix/cartão demonstrativo, contatos e localização da loja.
+- Hero responsivo e enxuto, contendo apenas o título “Brilho e Proteção Profissional para o Seu Carro”, a linha “Vonixx • Vintex • Razux • Zacs” e o botão “Ver Catálogo”; remover slogans, selos, contadores e ornamentos do banner. Preservar marcas, filtros, catálogo, cores, checkout Pix/cartão demonstrativo, contatos e localização da loja.
 - Catálogo inicial contém os seis produtos previamente definidos em `src/core.mjs` e `supabase/setup.sql`; os produtos servidos pela vitrine vêm do Supabase. Produtos têm `inStock`/`stockQty`; saldo não é exibido ao cliente e estoque zerado bloqueia compra. Admin consegue editar, repor, exportar/importar JSON, restaurar padrão e excluir produtos remotos.
 - Alterações públicas de catálogo são sincronizadas por leitura Supabase e canal realtime; indisponibilidade/configuração ausente deve ser comunicada, sem apresentar gravação local como sucesso remoto.
 
@@ -23,8 +23,8 @@ Manter a vitrine responsiva existente, preservando o logo original e a identidad
 
 - Antes de abrir WhatsApp ou exibir pagamento, gravar pedido no Supabase como `pendente`, usando preço, produtos e estoque lidos no banco. Pedido inclui canal, perfil/e-mail quando disponível, modalidade, distância inteira, itens, subtotal, frete, total e status.
 - A confirmação de pagamento no Admin invoca uma RPC atômica: baixa quantidades somente após confirmação manual, uma única vez e sem saldo negativo; qualquer insuficiência reverte a transação. Cancelar pedido pendente não baixa estoque. Não afirmar que Pix/WhatsApp foi verificado automaticamente.
-- Retirada: grátis. Entrega: cliente pode informar a distância ou pedir estimativa pela localização atual. A estimativa aplica Haversine entre o GPS e a loja (-3.8168, -38.5542), fator urbano 1,25 e `Math.floor`; é apenas aproximada, não consulta rotas. Até 20 km inteiros: R$ 0,50/km; acima de 20 km: R$ 1,00/km; somente ida. No resumo, telas Pix/cartão e WhatsApp, destacar “Subtotal dos produtos”, “Frete (X km — tarifa/km ou Retirada grátis)” e “Total a pagar (Produtos + Frete)”, usando os valores recalculados e devolvidos pelo Supabase. Distância inválida/inexistente não permite registrar um total de entrega inconsistente.
-- Continuar exibindo tabs Entrega/Retirada; preservar endereço, observação, GPS e links Google Maps; GPS não deve ser descrito como distância de rota.
+- Retirada: grátis. Na entrega, a rota de carro é consultada nos bastidores pelo proxy Google Directions do Manus com origem no endereço digitado ou nas coordenadas GPS e destino na loja; solicita alternativas e escolhe a menor duração de trânsito (duração normal como fallback). Arredonda-se a distância em km para baixo, mantém-se somente no estado interno e nunca se mostram quilômetros nem fórmulas ao cliente. Até 20 km inteiros: R$ 0,50/km; acima de 20 km: R$ 1,00/km; somente ida. O total enviado à RPC soma subtotal e frete. Resumo, Pix/cartão e WhatsApp mostram subtotal, apenas o valor do frete e total. Sem rota válida, não se finaliza pedido de entrega.
+- Continuar exibindo tabs Entrega/Retirada; preservar endereço, observação, botão GPS e links Google Maps. A origem pode vir do endereço digitado ou das coordenadas capturadas pelo GPS; distância, estimativa e regra tarifária não aparecem na interface.
 
 ## Administração e pagamentos
 
@@ -36,5 +36,5 @@ Manter a vitrine responsiva existente, preservando o logo original e a identidad
 
 - O responsável precisa executar `supabase/setup.sql`, cadastrar/promover a conta administradora e configurar e-mail/redirect URLs. OAuth depende das credenciais e ativação no painel Supabase.
 - A chave publishable/anon é pública por desenho; o banco deve permanecer protegido por RLS e funções security-definer validadas. A service-role key nunca deve ser colocada no HTML.
-- Um projeto estático não faz geocodificação nem consulta roteamento rodoviário: a estimativa GPS usa Haversine × 1,25 como aproximação urbana. A localização GPS fornece coordenadas, não distância exata da rota. Pix e cartão não são processados/confirmados por gateway.
+- O frontend estático consulta Directions por meio do proxy de mapas do Manus; `MANUS_API_URL` e `MANUS_API_BROWSER_KEY` são configuração browser-safe gerada no build/Preview. `MANUS_API_KEY` não é exposta ao navegador. O proxy precisa estar configurado e disponível; sem rota válida a entrega não pode ser finalizada. Pix e cartão não são processados/confirmados por gateway.
 - Carrinho, distância/endereço temporários e configurações Pix desta versão ficam no localStorage. Autenticação, perfis, catálogo, pedidos e baixa de estoque são remotos; disponibilidade depende do Supabase estar corretamente configurado e online.

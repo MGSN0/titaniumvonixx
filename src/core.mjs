@@ -106,16 +106,10 @@ export function calculateShipping({ fulfillment = 'delivery', distanceKm = '' } 
 
 export function getFreightSummary({ fulfillment = 'delivery', shipping = null, distanceKm = '' } = {}) {
   const freight = shipping || calculateShipping({ fulfillment, distanceKm });
-  if (fulfillment === 'pickup') return { label: 'Frete (Retirada grátis)', amount: Number(freight.amount) || 0, text: `Frete (Retirada grátis): ${formatBRL(Number(freight.amount) || 0)}` };
-  if (freight.pending || freight.invalidDistance) return { label: 'Frete', amount: Number(freight.amount) || 0, text: `Frete: ${freight.description}` };
-  const rawKm = Number(freight.distanceKm ?? distanceKm);
-  if (!Number.isFinite(rawKm)) return { label: 'Frete', amount: Number(freight.amount) || 0, text: `Frete: ${freight.description}` };
-  const km = Math.floor(rawKm);
-  const rateValue = Number(freight.rate);
-  const rate = Number.isFinite(rateValue) ? rateValue : km <= 20 ? 0.5 : 1;
   const amount = Number(freight.amount) || 0;
-  const label = `Frete (${km} km — ${formatBRL(rate)}/km)`;
-  return { label, amount, text: `${label}: ${formatBRL(amount)}` };
+  if (fulfillment === 'pickup') return { label: 'Frete', amount, text: `Frete grátis: ${formatBRL(amount)}` };
+  if (freight.pending || freight.invalidDistance) return { label: 'Frete', amount, text: 'Frete: aguardando cálculo pelo endereço.' };
+  return { label: 'Frete', amount, text: `Frete: ${formatBRL(amount)}` };
 }
 
 export function getMapsUrl({ fulfillment, address = '', location = null }) {

@@ -1,5 +1,5 @@
 import { BRANDS, CATEGORIES, FILTERS, INITIAL_PRODUCTS, buildOrderMessage, buildPixPayload, calculateShipping, calculateTotal, deductOrderStock, filterCatalog, formatBRL, getMapsUrl, getFreightSummary, isProductAvailable, normalizeProduct, placeholderFor, sha256Hex } from './core.mjs';
-import { estimateRoadDistanceKm } from './delivery.mjs';
+import { getFastestDrivingRoute } from './maps.mjs';
 import { firstName, normalizeEmail } from './accounts.mjs';
 import { supabase, fetchProducts, saveProduct as saveRemoteProduct, addStock as addRemoteStock, deleteProduct as deleteRemoteProduct, replaceProducts, fetchOrders, fetchCustomerOrders, createRemoteOrder, confirmRemoteOrder, cancelRemoteOrder, fetchProfile, saveProfile } from './supabase-data.mjs';
 
@@ -10,6 +10,7 @@ const CART_KEY = 'titaniumvonixx.cart.v1';
 const PIX_KEY = 'titaniumvonixx.pix.v1';
 const RECEIPT_KEY = 'titaniumvonixx.receipt.v1';
 const WHATSAPP = 'https://wa.me/5585997820540';
+const mapsRuntime = globalThis.TITANIUM_MAPS_CONFIG || {};
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
@@ -36,6 +37,11 @@ let pendingOrders = [];
 let receipt = readStorage(RECEIPT_KEY, { fulfillment: 'delivery', address: '', notes: '', location: null, distanceKm: '' });
 if (!receipt || typeof receipt !== 'object') receipt = { fulfillment: 'delivery', address: '', notes: '', location: null, distanceKm: '' };
 if (!['delivery', 'pickup'].includes(receipt.fulfillment)) receipt.fulfillment = 'delivery';
+const cachedRouteKm = Number(receipt.distanceKm);
+if (receipt.routeAddress !== receipt.address || receipt.distanceKm === '' || !Number.isSafeInteger(cachedRouteKm) || cachedRouteKm < 0) {
+  receipt.distanceKm = '';
+  receipt.routeAddress = '';
+} else receipt.distanceKm = cachedRouteKm;
 let currentUser = null;
 let gpsLocation = receipt.location && Number.isFinite(Number(receipt.location.latitude)) && Number.isFinite(Number(receipt.location.longitude))
   ? { latitude: Number(receipt.location.latitude), longitude: Number(receipt.location.longitude) }
@@ -47,7 +53,10 @@ let remoteReady = false;
 let pendingOrder = null;
 let pixPayload = '';
 let toastTimer = null;
-let isCalculatingDistance = false;
+let routeTimer = null;
+let routeRequestId = 0;
+let isRoutePending = false;
+let isCalculatingRoute = false;
 
 const productGrid = $('#product-grid');
 const filterList = $('#filter-list');
@@ -61,10 +70,7 @@ const cartItemsNode = $('#cart-items');
 const fulfillmentTabs = $$('.fulfillment-tab');
 const deliveryAddress = $('#delivery-address');
 const orderNotes = $('#order-notes');
-const shippingDistance = $('#distance-km');
-const distanceGpsButton = $('#calculate-distance-gps');
-const distanceGpsButtonLabel = $('#distance-gps-button-label');
-const distanceGpsStatus = $('#distance-gps-status');
+const routeStatus = $('#route-status');
 const checkoutForm = $('#checkout-form');
 const pixPanel = $('#pix-panel');
 const cardPanel = $('#card-panel');
@@ -84,7 +90,17 @@ function toast(message, type = 'success') {
 }
 function persistCart() { writeStorage(CART_KEY, cart); }
 function persistReceipt() {
-  receipt = { fulfillment: receipt.fulfillment, address: deliveryAddress.value.trim(), notes: orderNotes.value.trim(), location: gpsLocation, distanceKm: shippingDistance.value.trim() };
+  const address = deliveryAddress.value.trim();
+  const hasMatchingRoute = receipt.routeAddress === address && receipt.distanceKm !== ''
+    && Number.isSafeInteger(Number(receipt.distanceKm)) && Number(receipt.distanceKm) >= 0;
+  receipt = {
+    fulfillment: receipt.fulfillment,
+    address,
+    notes: orderNotes?.value.trim() || '',
+    location: gpsLocation,
+    distanceKm: hasMatchingRoute ? Number(receipt.distanceKm) : '',
+    routeAddress: hasMatchingRoute ? address : '',
+  };
   writeStorage(RECEIPT_KEY, receipt);
   updateWhatsAppLink();
 }
@@ -93,7 +109,7 @@ function currentItems() {
     .filter((item) => item.product && item.quantity > 0);
 }
 function currentShipping() {
-  return calculateShipping({ fulfillment: receipt.fulfillment, distanceKm: shippingDistance.value.trim() });
+  return calculateShipping({ fulfillment: receipt.fulfillment, distanceKm: receipt.distanceKm });
 }
 function updateBodyLock() {
   document.body.classList.toggle('modal-open', !cartBackdrop.hidden || !adminBackdrop.hidden || !checkoutBackdrop.hidden || !accountBackdrop.hidden);
@@ -108,7 +124,12 @@ function hideOverlay(overlay) {
   overlay.hidden = true;
   updateBodyLock();
 }
-function openCart() { renderCart(); showOverlay(cartBackdrop); }
+function openCart() {
+  renderCart();
+  showOverlay(cartBackdrop);
+  const address = deliveryAddress.value.trim();
+  if (receipt.fulfillment === 'delivery' && address && receipt.routeAddress !== address) scheduleRouteCalculation({ immediate: true });
+}
 
 function showAccountFeedback(id, message, isError = false) {
   const feedback = $(`#${id}`);
@@ -289,7 +310,6 @@ function renderCart() {
   } else {
     cartItemsNode.innerHTML = items.map(({ product, quantity }) => `<article class="cart-line" data-cart-row="${escapeAttribute(product.id)}"><img src="${escapeAttribute(productImageUrl(product))}" alt="" loading="lazy"><div><div class="cart-line-title">${escapeHtml(product.name)}</div><div class="cart-line-brand">${escapeHtml(product.brand)} · ${formatBRL(product.price)} cada</div><div class="qty-controls"><button type="button" data-qty="-1" data-id="${escapeAttribute(product.id)}" aria-label="Diminuir quantidade">−</button><span>${quantity}</span><button type="button" data-qty="1" data-id="${escapeAttribute(product.id)}" aria-label="Aumentar quantidade">+</button></div></div><div><button class="remove-line" type="button" data-remove="${escapeAttribute(product.id)}" aria-label="Remover ${escapeAttribute(product.name)}">×</button><div class="cart-line-price">${formatBRL(product.price * quantity)}</div></div></article>`).join('');
   }
-  shippingDistance.value = receipt.distanceKm ?? '';
   if (deliveryAddress) {
     deliveryAddress.value = receipt.address || currentUser?.defaultAddress || '';
     if (!receipt.address && currentUser?.defaultAddress) {
@@ -300,6 +320,13 @@ function renderCart() {
   if (orderNotes) orderNotes.value = receipt.notes || '';
   updateFulfillmentUI();
   updateWhatsAppLink();
+}
+function setRouteStatus(message, state = '') {
+  routeStatus.textContent = message;
+  routeStatus.hidden = !message || receipt.fulfillment !== 'delivery';
+  routeStatus.classList.toggle('is-loading', state === 'loading');
+  routeStatus.classList.toggle('is-error', state === 'error');
+  routeStatus.classList.toggle('is-success', state === 'success');
 }
 function updateFulfillmentUI() {
   const mode = receipt.fulfillment;
@@ -312,27 +339,27 @@ function updateFulfillmentUI() {
   });
   $('#delivery-content').hidden = !isDelivery;
   $('#pickup-content').hidden = isDelivery;
-  $('#delivery-notice').hidden = !isDelivery;
   deliveryAddress.required = isDelivery;
   deliveryAddress.disabled = !isDelivery;
-  orderNotes.disabled = !isDelivery;
-  $('#distance-field-wrap').hidden = !isDelivery;
-  shippingDistance.disabled = !isDelivery;
-  distanceGpsButton.disabled = !isDelivery || isCalculatingDistance;
-  distanceGpsStatus.hidden = !isDelivery || !distanceGpsStatus.textContent;
+  if (orderNotes) orderNotes.disabled = !isDelivery;
+  routeStatus.hidden = !isDelivery || !routeStatus.textContent;
   const locationStatus = $('#location-status');
   if (!isDelivery) locationStatus.hidden = true;
   else if (gpsLocation) {
     locationStatus.hidden = false;
-    locationStatus.textContent = 'Localização GPS salva para este pedido.';
+    locationStatus.textContent = 'Sua localização será usada para calcular a rota e o frete.';
   }
   if (!isDelivery) deliveryAddress.setCustomValidity('');
   const freight = currentShipping();
-  $('#shipping-status').textContent = freight.description;
-  $('#shipping-status').classList.toggle('is-pending', freight.pending || freight.needsSelection);
-  $('#shipping-status').classList.toggle('is-invalid', freight.invalidDistance);
-  $('#cart-total').textContent = formatBRL(calculateTotal(currentItems()) + freight.amount);
-  $('#cart-shipping-summary').textContent = `Frete: ${freight.description}`;
+  const addressProvided = Boolean(deliveryAddress.value.trim());
+  const items = currentItems();
+  const hasUnavailableItems = items.some(({ product }) => !isProductAvailable(product));
+  $('#cart-total').textContent = formatBRL(calculateTotal(items) + freight.amount);
+  $('#cart-shipping-summary').textContent = freight.pending
+    ? (addressProvided ? 'Frete sendo calculado pelo endereço.' : 'Informe o endereço para calcular o frete.')
+    : receipt.fulfillment === 'pickup' ? 'Frete grátis (R$ 0,00).' : `Frete: ${formatBRL(freight.amount)}`;
+  $('#checkout-open').disabled = !remoteReady || !items.length || hasUnavailableItems || (isDelivery && (isRoutePending || freight.pending));
+  updateWhatsAppLink();
 }
 function orderSnapshot(customerName = '', items = currentItems()) {
   const shipping = currentShipping();
@@ -341,7 +368,7 @@ function orderSnapshot(customerName = '', items = currentItems()) {
     items,
     fulfillment: receipt.fulfillment,
     address: deliveryAddress.value.trim(),
-    notes: receipt.fulfillment === 'delivery' ? orderNotes.value.trim() : '',
+    notes: receipt.fulfillment === 'delivery' ? (orderNotes?.value.trim() || '') : '',
     location: gpsLocation,
     customerName: customerName.trim(),
     shipping,
@@ -429,72 +456,89 @@ function validateReceipt() {
   if (!currentItems().length) { toast('Adicione um produto antes de finalizar.', 'error'); return false; }
   if (currentItems().some(({ product }) => !isProductAvailable(product))) { toast('Remova do carrinho os produtos esgotados antes de finalizar.', 'error'); return false; }
   if (receipt.fulfillment === 'delivery' && !deliveryAddress.value.trim()) {
-    deliveryAddress.setCustomValidity('Informe rua, número, bairro e referência.');
+    deliveryAddress.setCustomValidity('Informe rua, número, bairro e cidade.');
     deliveryAddress.reportValidity();
     deliveryAddress.focus();
     return false;
   }
   const shipping = currentShipping();
-  if (receipt.fulfillment === 'delivery' && (shippingDistance.value.trim() === '' || shipping.pending)) {
-    shippingDistance.setCustomValidity('Informe a distância rodoviária aproximada em quilômetros para calcular o frete.');
-    shippingDistance.reportValidity(); shippingDistance.focus(); return false;
+  if (receipt.fulfillment === 'delivery' && (shipping.pending || receipt.routeAddress !== deliveryAddress.value.trim())) {
+    deliveryAddress.setCustomValidity('Aguarde o cálculo do frete para este endereço.');
+    deliveryAddress.reportValidity();
+    deliveryAddress.focus();
+    if (!isRoutePending) scheduleRouteCalculation({ immediate: true });
+    toast('Calculando o frete pelo endereço. Tente novamente em instantes.', 'error');
+    return false;
   }
-  if (shipping.invalidDistance) {
-    shippingDistance.setCustomValidity('Informe uma distância válida, igual ou superior a zero quilômetros.');
-    shippingDistance.reportValidity(); shippingDistance.focus(); return false;
-  }
-  shippingDistance.setCustomValidity('');
   deliveryAddress.setCustomValidity('');
   persistReceipt();
   return true;
 }
-function setDistanceGpsStatus(message, state = '') {
-  distanceGpsStatus.textContent = message;
-  distanceGpsStatus.hidden = !message || receipt.fulfillment !== 'delivery';
-  distanceGpsStatus.classList.toggle('is-loading', state === 'loading');
-  distanceGpsStatus.classList.toggle('is-error', state === 'error');
-  distanceGpsStatus.classList.toggle('is-success', state === 'success');
-}
-function setDistanceGpsLoading(loading) {
-  isCalculatingDistance = loading;
-  distanceGpsButton.disabled = loading || receipt.fulfillment !== 'delivery';
-  distanceGpsButtonLabel.textContent = loading ? 'Calculando distância…' : 'Calcular distância pela minha localização atual';
-}
-function calculateDistanceFromGps() {
-  if (receipt.fulfillment !== 'delivery' || isCalculatingDistance) return;
-  if (!navigator.geolocation) {
-    setDistanceGpsStatus('GPS indisponível neste navegador. Informe a distância manualmente.', 'error');
+function scheduleRouteCalculation({ immediate = false, origin = '' } = {}) {
+  const address = deliveryAddress.value.trim();
+  const requestId = ++routeRequestId;
+  if (routeTimer) window.clearTimeout(routeTimer);
+  routeTimer = null;
+  isCalculatingRoute = false;
+
+  if (!origin && address && receipt.routeAddress === address && receipt.distanceKm !== ''
+    && Number.isSafeInteger(Number(receipt.distanceKm)) && Number(receipt.distanceKm) >= 0) {
+    isRoutePending = false;
+    setRouteStatus('Frete calculado e incluído no total.', 'success');
+    updateFulfillmentUI();
     return;
   }
 
-  setDistanceGpsLoading(true);
-  setDistanceGpsStatus('Calculando distância…', 'loading');
-  try {
-    navigator.geolocation.getCurrentPosition(({ coords }) => {
-      try {
-        const distanceKm = estimateRoadDistanceKm({ latitude: coords.latitude, longitude: coords.longitude });
-        shippingDistance.value = String(distanceKm);
-        shippingDistance.setCustomValidity('');
-        shippingDistance.dispatchEvent(new Event('input', { bubbles: true }));
-        setDistanceGpsStatus(`Estimativa calculada: ${distanceKm} km inteiros. Frete e total atualizados.`, 'success');
-      } catch {
-        setDistanceGpsStatus('Não foi possível calcular a distância com as coordenadas recebidas. Informe os quilômetros manualmente.', 'error');
-      } finally {
-        setDistanceGpsLoading(false);
-      }
-    }, (error) => {
-      const message = error.code === 1
-        ? 'Permissão de localização negada. Permita o acesso ao GPS ou informe a distância manualmente.'
-        : error.code === 3
-          ? 'O GPS demorou para responder. Tente novamente ou informe a distância manualmente.'
-          : 'Localização indisponível no momento. Informe a distância manualmente.';
-      setDistanceGpsStatus(message, 'error');
-      setDistanceGpsLoading(false);
-    }, { enableHighAccuracy: true, timeout: 10000 });
-  } catch {
-    setDistanceGpsStatus('Não foi possível iniciar o GPS. Informe a distância manualmente.', 'error');
-    setDistanceGpsLoading(false);
+  receipt.distanceKm = '';
+  receipt.routeAddress = '';
+  isRoutePending = Boolean(address) && receipt.fulfillment === 'delivery';
+  if (!address) {
+    setRouteStatus('', '');
+    persistReceipt();
+    updateFulfillmentUI();
+    return;
   }
+  persistReceipt();
+  if (!origin && !gpsLocation && address.length < 8) {
+    isRoutePending = false;
+    setRouteStatus('Informe rua, número, bairro e cidade para calcular o frete.', 'error');
+    updateFulfillmentUI();
+    return;
+  }
+
+  const routeOrigin = origin || (gpsLocation ? `${gpsLocation.latitude},${gpsLocation.longitude}` : address);
+  setRouteStatus('Calculando o frete pela rota mais rápida…', 'loading');
+  updateFulfillmentUI();
+  routeTimer = window.setTimeout(async () => {
+    if (requestId !== routeRequestId) return;
+    isCalculatingRoute = true;
+    updateFulfillmentUI();
+    try {
+      const route = await getFastestDrivingRoute(routeOrigin, {
+        apiUrl: mapsRuntime.apiUrl,
+        browserKey: mapsRuntime.browserKey,
+      });
+      if (requestId !== routeRequestId) return;
+      receipt.distanceKm = route.distanceKm;
+      receipt.routeAddress = address;
+      deliveryAddress.setCustomValidity('');
+      setRouteStatus('Frete calculado e incluído no total.', 'success');
+      persistReceipt();
+    } catch (error) {
+      if (requestId !== routeRequestId) return;
+      receipt.distanceKm = '';
+      receipt.routeAddress = '';
+      setRouteStatus(error.message || 'Não foi possível calcular o frete. Confira o endereço ou use sua localização.', 'error');
+      persistReceipt();
+    } finally {
+      if (requestId === routeRequestId) {
+        routeTimer = null;
+        isCalculatingRoute = false;
+        isRoutePending = false;
+        updateFulfillmentUI();
+      }
+    }
+  }, immediate ? 0 : 650);
 }
 function useCurrentLocation() {
   const status = $('#location-status');
@@ -508,7 +552,7 @@ function useCurrentLocation() {
     return;
   }
   status.hidden = false;
-  status.textContent = 'Solicitando sua localização…';
+  status.textContent = 'Obtendo sua localização…';
   navigator.geolocation.getCurrentPosition(({ coords }) => {
     const latitude = Number(coords.latitude);
     const longitude = Number(coords.longitude);
@@ -519,18 +563,19 @@ function useCurrentLocation() {
     gpsLocation = { latitude, longitude };
     receipt.fulfillment = 'delivery';
     const coordinateText = `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
-    const typedAddress = deliveryAddress.value.split('\n').filter((line) => !/^Localização GPS:/i.test(line.trim())).join('\n').trim();
-    deliveryAddress.value = typedAddress ? `${typedAddress}\nLocalização GPS: ${coordinateText}` : `Localização GPS: ${coordinateText}`;
+    deliveryAddress.value = `Localização GPS: ${coordinateText}`;
+    receipt.distanceKm = '';
+    receipt.routeAddress = '';
     updateFulfillmentUI();
     status.hidden = false;
-    status.textContent = 'Localização adicionada ao endereço. Você ainda pode complementar com rua, número e bairro.';
-    persistReceipt();
-    toast('Localização GPS adicionada ao pedido.');
+    status.textContent = 'Localização adicionada. Calculando o frete pela rota mais rápida…';
+    scheduleRouteCalculation({ immediate: true, origin: `${latitude},${longitude}` });
+    toast('Localização adicionada ao pedido.');
   }, (error) => {
     if (error.code === 1) showLocationError('Permissão de localização negada. Digite o endereço manualmente ou permita o acesso ao GPS.');
     else if (error.code === 3) showLocationError('A localização demorou para responder. Tente novamente ou digite o endereço.');
     else showLocationError('Não foi possível obter sua localização. Digite o endereço manualmente.');
-  }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
+  }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
 }
 
 function openAdmin() {
@@ -861,19 +906,30 @@ cartItemsNode.addEventListener('click', (event) => {
 });
 fulfillmentTabs.forEach((tab) => tab.addEventListener('click', () => {
   receipt.fulfillment = tab.dataset.fulfillment;
+  if (receipt.fulfillment === 'pickup') {
+    routeRequestId += 1;
+    if (routeTimer) window.clearTimeout(routeTimer);
+    routeTimer = null;
+    isRoutePending = false;
+    isCalculatingRoute = false;
+    setRouteStatus('', '');
+  }
   updateFulfillmentUI();
   persistReceipt();
+  if (receipt.fulfillment === 'delivery' && deliveryAddress.value.trim() && receipt.routeAddress !== deliveryAddress.value.trim()) {
+    scheduleRouteCalculation({ immediate: true });
+  }
 }));
-shippingDistance.addEventListener('input', () => {
-  shippingDistance.setCustomValidity('');
-  if (!isCalculatingDistance && !distanceGpsStatus.hidden) setDistanceGpsStatus('', '');
-  updateFulfillmentUI();
-  persistReceipt();
-});
 $('#use-location').addEventListener('click', useCurrentLocation);
-distanceGpsButton.addEventListener('click', calculateDistanceFromGps);
-deliveryAddress.addEventListener('input', () => { deliveryAddress.setCustomValidity(''); persistReceipt(); });
-orderNotes.addEventListener('input', persistReceipt);
+deliveryAddress.addEventListener('input', () => {
+  deliveryAddress.setCustomValidity('');
+  if (gpsLocation) {
+    const coordinates = `${gpsLocation.latitude.toFixed(6)}, ${gpsLocation.longitude.toFixed(6)}`;
+    if (!deliveryAddress.value.includes(coordinates)) gpsLocation = null;
+  }
+  scheduleRouteCalculation();
+});
+orderNotes?.addEventListener('input', persistReceipt);
 $('#cart-whatsapp').addEventListener('click', async (event) => {
   event.preventDefault();
   if (!validateReceipt()) return;
@@ -1040,7 +1096,7 @@ async function initializeRemoteData() {
 $('#current-year').textContent = String(new Date().getFullYear());
 deliveryAddress.value = receipt.address || '';
 orderNotes.value = receipt.notes || '';
-shippingDistance.value = receipt.distanceKm ?? '';
+// Distância de rota é mantida apenas no estado interno; não há controle visível no checkout.
 updateAccountHeader();
 renderAll();
 if (new URLSearchParams(window.location.search).get('tvx_painel') === '8526') openAdmin();

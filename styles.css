@@ -46,3 +46,15 @@
 .distance-gps-button:disabled{opacity:.62;cursor:wait;text-decoration:none}.distance-gps-status{margin:0 0 5px}.distance-gps-status.is-loading{color:#0369a1}.distance-gps-status.is-error{color:#b91c1c}.distance-gps-status.is-success{color:#166534}.distance-gps-note{margin:0 0 7px;color:#64748b;font-size:9px;line-height:1.45}
 
 .payment-breakdown{margin:0 0 16px;padding:14px;border:1px solid #bae6fd;border-radius:12px;background:#f0f9ff;text-align:left}.payment-breakdown h3{margin:0 0 8px;color:#0f172a;font-size:14px;font-weight:800}.payment-breakdown .summary-line{gap:12px;padding:6px 0}.payment-breakdown .summary-line span{font-size:12px}.payment-breakdown .summary-line strong{font-size:12px;text-align:right}.payment-breakdown .summary-total{margin-top:5px;padding-top:10px;border-top:1px solid #bae6fd;font-weight:800}.payment-breakdown .summary-total span,.payment-breakdown .summary-total strong{color:#075985;font-size:14px}
+
+/* Hero enxuto: apenas mensagem principal, marcas e chamada para o catálogo. */
+.hero-wrap{background:#fff}
+.hero{min-height:320px;display:flex;align-items:center;background:#0b1627;color:#fff;isolation:isolate}
+.hero:before,.hero:after{content:none;display:none}
+.hero-copy{position:relative;z-index:1;width:100%;max-width:940px;margin:0 auto;padding:54px 32px;text-align:center}
+.hero h1{margin:0;font:800 clamp(35px,4.8vw,58px)/1.12 'Manrope',sans-serif;letter-spacing:-.05em}
+.hero h1 em{font-style:normal;color:#38bdf8}
+.hero-copy>p{max-width:none;margin:18px 0 0;color:#dbeafe;font-size:14px;line-height:1.6;letter-spacing:.02em}
+.hero .button-primary{margin-top:26px}
+@media(max-width:900px){.hero{min-height:290px}.hero-copy{padding:46px 28px}}
+@media(max-width:640px){.hero{min-height:260px;border-radius:23px}.hero-copy{padding:38px 20px}.hero h1{font-size:clamp(34px,9vw,46px)}.hero-copy>p{margin-top:15px;font-size:12px}.hero .button-primary{margin-top:22px}}

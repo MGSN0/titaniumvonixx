@@ -13,13 +13,13 @@ O painel continua atrás de `?tvx_painel=8526` e da senha SHA-256 existente, mas
 
 ## Preview local
 
-Na pasta raiz, rode `python3 -m http.server 3000 --bind 0.0.0.0` e abra a porta 3000. É necessário servir por HTTP/HTTPS (não `file://`) e estar online para carregar os SDKs/CDNs e o Supabase. Para GitHub Pages ou outro host estático, publique a raiz que contém `index.html`; este site não requer etapa de build nem instalação de dependências. O build `dist/` é usado pela configuração de publicação Manus.
+Na pasta raiz, rode `python3 tools/run_preview.py` e abra a porta 3000. O inicializador gera a configuração pública de Maps no Preview sem incluir a chave privada. É necessário servir por HTTP/HTTPS (não `file://`) e estar online para carregar os SDKs/CDNs e o Supabase. O site permanece um frontend estático, publicado pelo build de `dist/`.
 
 ## Pedidos, frete e estoque
 
 O pedido é gravado no Postgres como `pendente` antes de abrir o WhatsApp/mostrar o pagamento; nenhum estoque é abatido nessa etapa. No Admin, confirmar pagamento executa a RPC transacional que baixa todas as unidades ou falha sem alteração parcial; cancelamento não altera estoque. Isso é uma confirmação manual, não uma integração bancária. Cartão permanece demonstrativo, sem cobrança.
 
-O cliente pode informar a distância ou estimá-la pela localização atual. A estimativa usa Haversine × 1,25 (não consulta uma rota real); `Math.floor(distânciaKm)` define os quilômetros tarifáveis; até 20 km inteiros cobra-se R$ 0,50/km, acima de 20 km R$ 1,00/km, somente ida; retirada é grátis. Conta, histórico, catálogo e pedidos sincronizam via Supabase. Carrinho e dados da entrega ficam neste navegador.
+A rota de direção é consultada nos bastidores pelo proxy Directions do Manus a partir do endereço informado ou das coordenadas GPS. Entre as rotas alternativas de carro, usa-se a menor duração de trânsito (com duração normal como fallback); a distância é arredondada para baixo a quilômetros inteiros e nunca exibida ao cliente. Até 20 km inteiros cobra-se R$ 0,50/km; acima de 20 km, R$ 1,00/km, somente ida; retirada é grátis. Conta, histórico, catálogo e pedidos sincronizam via Supabase. Carrinho e dados da entrega ficam neste navegador. A distância calculada permanece apenas no estado interno do pedido.
 
 ## Testes
 

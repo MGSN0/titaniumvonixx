@@ -55,17 +55,18 @@ test('mensagem de pedido inclui itens, recebimento, endereço e observação', (
   assert.match(message, /Recebimento: Entrega/);
   assert.match(message, /Rua A, 10, Centro/);
   assert.match(message, /Tocar campainha/);
-  assert.match(message, /Frete: Informe a distância rodoviária em km para calcular o frete\./);
+  assert.match(message, /Frete: aguardando cálculo pelo endereço\./);
   assert.ok(message.includes(`Total a pagar (Produtos + Frete): ${formatBRL(69.8)}`));
   assert.match(message, /https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=Rua%20A%2C%2010%2C%20Centro/);
 });
 
-test('WhatsApp destaca subtotal, frete por quilômetro e total a pagar', () => {
+test('WhatsApp destaca subtotal, somente o valor do frete e total a pagar', () => {
   const items = [{ product: INITIAL_PRODUCTS[0], quantity: 2 }];
   const shipping = calculateShipping({ fulfillment: 'delivery', distanceKm: 13 });
   const message = buildOrderMessage({ items, fulfillment: 'delivery', shipping, total: 76.3 });
   assert.ok(message.includes(`Subtotal dos produtos: ${formatBRL(69.8)}`));
-  assert.ok(message.includes(`Frete (13 km — ${formatBRL(0.5)}/km): ${formatBRL(6.5)}`));
+  assert.ok(message.includes(`Frete: ${formatBRL(6.5)}`));
+  assert.doesNotMatch(message, /\b13 km\b|\/km/);
   assert.ok(message.includes(`Total a pagar (Produtos + Frete): ${formatBRL(76.3)}`));
 });
 
@@ -74,7 +75,7 @@ test('links de Maps usam coordenadas GPS quando existem e busca da loja na retir
   assert.equal(getMapsUrl({ fulfillment: 'pickup' }), 'https://www.google.com/maps/search/?api=1&query=Av.+Bernardo+Manuel+10371+loja+B');
   const message = buildOrderMessage({ items: [{ product: INITIAL_PRODUCTS[0], quantity: 1 }], fulfillment: 'pickup' });
   assert.match(message, /Recebimento: Retirada na Loja/);
-  assert.match(message, /Frete \(Retirada grátis\): R\$ 0,00/);
+  assert.match(message, /Frete grátis: R\$ 0,00/);
   assert.match(message, /Horário: Seg à sexta: 8h às 18h \| Sábado: 8h às 15h/);
   assert.match(message, /https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=Av\.\+Bernardo\+Manuel\+10371\+loja\+B/);
 });
@@ -137,9 +138,9 @@ test('frete usa km inteiros por piso, tarifa por faixa e retirada grátis', () =
   assert.equal(far.distanceKm, 22);
   assert.equal(far.amount, 22);
   assert.match(far.description, /somente ida/);
-  assert.deepEqual(getFreightSummary({ fulfillment: 'delivery', shipping: nearby }), { label: 'Frete (14 km — R$ 0,50/km)', amount: 7, text: 'Frete (14 km — R$ 0,50/km): R$ 7,00' });
-  assert.equal(getFreightSummary({ fulfillment: 'delivery', shipping: far }).text, 'Frete (22 km — R$ 1,00/km): R$ 22,00');
-  assert.equal(getFreightSummary({ fulfillment: 'pickup', shipping: calculateShipping({ fulfillment: 'pickup' }) }).text, 'Frete (Retirada grátis): R$ 0,00');
+  assert.deepEqual(getFreightSummary({ fulfillment: 'delivery', shipping: nearby }), { label: 'Frete', amount: 7, text: 'Frete: R$ 7,00' });
+  assert.equal(getFreightSummary({ fulfillment: 'delivery', shipping: far }).text, 'Frete: R$ 22,00');
+  assert.equal(getFreightSummary({ fulfillment: 'pickup', shipping: calculateShipping({ fulfillment: 'pickup' }) }).text, 'Frete grátis: R$ 0,00');
   assert.equal(calculateShipping({ fulfillment: 'delivery', distanceKm: '-1' }).invalidDistance, true);
   assert.equal(calculateShipping({ fulfillment: 'pickup', distanceKm: '25' }).amount, 0);
 });
