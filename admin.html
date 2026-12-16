@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Administração | TitaniumVonixx</title>
+  <link rel="icon" href="./assets/logo.png" type="image/png">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./admin.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="admin-body">
+  <header class="admin-topbar">
+    <a class="admin-brand" href="./" aria-label="TitaniumVonixx — voltar à loja">
+      <img src="./assets/logo.png" alt="Logo TitaniumVonixx original">
+      <span><strong>TITANIUM</strong><small>VONIXX · ADMINISTRAÇÃO</small></span>
+    </a>
+    <div class="admin-top-actions">
+      <a class="admin-store-link" href="./">Voltar à loja</a>
+      <button class="admin-button admin-button-muted" id="admin-signout" type="button" hidden>Sair</button>
+    </div>
+  </header>
+
+  <section class="admin-access-shell" id="admin-access" aria-labelledby="access-heading">
+    <div class="admin-access-card">
+      <span class="admin-eyebrow">ÁREA RESTRITA</span>
+      <h1 id="access-heading">Acesso administrativo</h1>
+      <p id="admin-access-message" class="admin-access-message" role="status" aria-live="polite">Verificando sessão e perfil…</p>
+      <form id="admin-login-form" class="admin-login-form" hidden>
+        <label for="admin-email">E-mail</label>
+        <input id="admin-email" name="email" type="email" autocomplete="username" required>
+        <label for="admin-password">Senha</label>
+        <input id="admin-password" name="password" type="password" autocomplete="current-password" required>
+        <button class="admin-button admin-button-primary" type="submit">Entrar</button>
+      </form>
+      <button id="admin-retry" class="admin-button admin-button-muted" type="button" hidden>Validar novamente</button>
+      <a class="admin-access-back" href="./">Retornar à loja</a>
+    </div>
+  </section>
+
+  <main class="admin-shell" id="admin-dashboard" hidden>
+    <section class="admin-page-heading">
+      <div>
+        <span class="admin-eyebrow">TITANIUMVONIXX · GESTÃO</span>
+        <h1>Painel administrativo</h1>
+        <p>Gerencie catálogo, disponibilidade, reposição de estoque e pedidos em um só lugar.</p>
+      </div>
+      <button class="admin-button admin-button-muted" id="refresh-admin-data" type="button">Atualizar dados</button>
+    </section>
+
+    <div id="admin-notice" class="admin-notice" role="status" aria-live="polite" hidden></div>
+
+    <section class="admin-stats" aria-label="Resumo da loja">
+      <article class="admin-stat-card"><span>Produtos no catálogo</span><strong id="stat-products">—</strong></article>
+      <article class="admin-stat-card"><span>Produtos esgotados</span><strong id="stat-out-of-stock">—</strong></article>
+      <article class="admin-stat-card"><span>Pedidos pendentes</span><strong id="stat-pending-orders">—</strong></article>
+    </section>
+
+    <nav class="admin-section-nav" aria-label="Seções administrativas">
+      <a href="#admin-products">Produtos e estoque</a>
+      <a href="#admin-orders">Pedidos</a>
+    </nav>
+
+    <section class="admin-section" id="admin-products" aria-labelledby="products-heading">
+      <div class="admin-section-heading">
+        <div><span class="admin-eyebrow">CATÁLOGO</span><h2 id="products-heading">Produtos e estoque</h2></div>
+        <button class="admin-button admin-button-primary" id="new-product" type="button">Novo produto</button>
+      </div>
+      <div class="admin-product-layout">
+        <form class="admin-panel-card admin-product-form" id="product-form">
+          <input type="hidden" id="edit-product-id">
+          <div class="admin-card-heading"><h3 id="product-form-heading">Cadastrar produto</h3><p>O estado de disponibilidade acompanha a quantidade informada.</p></div>
+          <label for="product-name">Nome do produto</label>
+          <input id="product-name" name="name" maxlength="100" required>
+          <div class="admin-form-grid">
+            <div><label for="product-brand">Marca</label><select id="product-brand" required></select></div>
+            <div><label for="product-category">Categoria</label><select id="product-category" required></select></div>
+          </div>
+          <div class="admin-form-grid">
+            <div><label for="product-price">Preço (R$)</label><input id="product-price" type="number" min="0.01" step="0.01" required></div>
+            <div><label for="product-stock-qty">Quantidade em estoque</label><input id="product-stock-qty" type="number" min="0" step="1" value="10" required></div>
+          </div>
+          <div class="admin-stock-state" id="product-stock-state">Em estoque</div>
+          <label for="product-description">Descrição</label>
+          <textarea id="product-description" maxlength="240" rows="3" required></textarea>
+          <label for="product-image">URL da imagem (opcional)</label>
+          <input id="product-image" type="url" placeholder="https://…">
+          <div class="admin-stock-entry" id="stock-entry-wrap" hidden>
+            <label for="stock-entry-qty">Adicionar entrada de estoque (+ unidades)</label>
+            <div class="admin-stock-entry-row"><input id="stock-entry-qty" type="number" min="1" step="1" value="1"><button class="admin-button admin-button-muted" id="add-stock" type="button">Somar</button></div>
+          </div>
+          <div class="admin-form-actions">
+            <button class="admin-button admin-button-primary" id="save-product" type="submit">Salvar produto</button>
+            <button class="admin-button admin-button-muted" id="cancel-edit" type="button" hidden>Cancelar edição</button>
+          </div>
+        </form>
+        <section class="admin-panel-card admin-product-list-panel" aria-labelledby="product-list-heading">
+          <div class="admin-card-heading"><h3 id="product-list-heading">Catálogo atual</h3><p>Quantidade disponível apenas nesta área administrativa.</p></div>
+          <div class="admin-product-list" id="admin-product-list"><p class="admin-empty">Carregando produtos…</p></div>
+        </section>
+      </div>
+    </section>
+
+    <section class="admin-section" id="admin-orders" aria-labelledby="orders-heading">
+      <div class="admin-section-heading admin-orders-heading">
+        <div><span class="admin-eyebrow">VENDAS</span><h2 id="orders-heading">Pedidos</h2></div>
+        <label class="admin-order-filter" for="order-status-filter">Filtrar por status
+          <select id="order-status-filter">
+            <option value="todos">Todos os pedidos</option>
+            <option value="Aguardando Pagamento">Aguardando Pagamento</option>
+            <option value="Pago / Estoque Atualizado">Pago / Estoque Atualizado</option>
+            <option value="Cancelado">Cancelado</option>
+          </select>
+        </label>
+      </div>
+      <div class="admin-order-list" id="admin-order-list"><p class="admin-empty">Carregando pedidos…</p></div>
+    </section>
+  </main>
+
+  <script type="module" src="./src/admin.mjs"></script>
+</body>
+</html>

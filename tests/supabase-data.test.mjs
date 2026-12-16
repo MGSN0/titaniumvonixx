@@ -17,6 +17,14 @@ test('perfil remoto não concede admin por metadata fornecida pelo cliente', () 
   assert.equal(profile.isAdmin, false);
 });
 
+test('somente is_admin === true no perfil Supabase concede autorização administrativa', () => {
+  const user = { id: 'admin-1', email: 'admin@example.test' };
+  assert.equal(profileFromRow(user, { is_admin: true }).isAdmin, true);
+  for (const value of [false, 'true', 1, null, undefined]) {
+    assert.equal(profileFromRow(user, { is_admin: value }).isAdmin, false);
+  }
+});
+
 test('pedido converte status e itens persistidos para o histórico e painel', () => {
   const order = orderFromRow({ id: 'order-1', created_at: '2026-12-15T12:00:00Z', nome_cliente: 'Cliente', email_cliente: 'cliente@example.test', canal: 'Pix', modalidade: 'delivery', endereco: 'Rua A', observacao: 'Casa azul', itens: [{ product_id: 'p1', nome: 'Produto', preco_unitario: '10.00', quantidade: 2 }], subtotal: '20', distancia_km: 12, descricao_frete: '6.00', total: '26', status: 'pendente' });
   assert.equal(order.status, 'Aguardando Pagamento');

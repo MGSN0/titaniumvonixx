@@ -6,7 +6,7 @@ Manter a vitrine responsiva existente, preservando o logo original e a identidad
 
 ## Loja e catálogo
 
-- Cabeçalho com logo, busca, carrinho e conta do cliente; sem botão Admin visível. A rota secreta existente `?tvx_painel=8526` abre a entrada do Admin.
+- Cabeçalho com logo, busca, carrinho e conta do cliente; sem botão Admin visível. Após login, retorno OAuth ou restauração de sessão, perfis administrativos são redirecionados para `admin.html`; `?tvx_painel=8526` permanece somente como entrada legada ao modal.
 - Hero responsivo e enxuto, contendo apenas o título “Brilho e Proteção Profissional para o Seu Carro”, a linha “Vonixx • Vintex • Razux • Zacs” e o botão “Ver Catálogo”; remover slogans, selos, contadores e ornamentos do banner. Preservar marcas, filtros, catálogo, cores, checkout Pix/cartão demonstrativo, contatos e localização da loja.
 - Catálogo inicial contém os seis produtos previamente definidos em `src/core.mjs` e `supabase/setup.sql`; os produtos servidos pela vitrine vêm do Supabase. Produtos têm `inStock`/`stockQty`; saldo não é exibido ao cliente e estoque zerado bloqueia compra. Admin consegue editar, repor, exportar/importar JSON, restaurar padrão e excluir produtos remotos.
 - Alterações públicas de catálogo são sincronizadas por leitura Supabase e canal realtime; indisponibilidade/configuração ausente deve ser comunicada, sem apresentar gravação local como sucesso remoto.
@@ -28,7 +28,8 @@ Manter a vitrine responsiva existente, preservando o logo original e a identidad
 
 ## Administração e pagamentos
 
-- Admin usa `?tvx_painel=8526`, valida o hash SHA-256 existente como barreira secundária, e exige a sessão de usuário Supabase cujo perfil tem `is_admin=true`. RLS valida cada escrita e as RPCs sensíveis verificam autorização.
+- A página dedicada `admin.html` é o destino principal dos administradores e mantém o conteúdo oculto até confirmar sessão e perfil Supabase com `isAdmin === true` (mapeado exclusivamente de `is_admin === true`). Usuários sem autorização não veem o painel. O fluxo e a página da loja continuam inalterados para clientes comuns.
+- O modal legado `?tvx_painel=8526` e seu hash SHA-256 podem permanecer como barreira visual secundária; não concedem autorização sem perfil Supabase. RLS valida cada escrita e as RPCs sensíveis verificam autorização.
 - Gestão remota de produtos e pedidos, filtro por status, Pix configurável no painel (nesta versão permanece no armazenamento local do navegador).
 - Pix usa BR Code EMV local, QR e valor total; só habilitar geração útil após os dados de recebedor serem configurados e conferidos pelo lojista. Cartão permanece demonstração sem adquirente, envio, persistência dos dados ou cobrança.
 

@@ -9,7 +9,7 @@ Vitrine responsiva em HTML, Tailwind por CDN e JavaScript ES Modules, com Supaba
 3. Ative o provedor de e-mail/senha em Authentication. Para Google, Microsoft (Azure) ou Apple, ative o provedor correspondente, inclua o domínio publicado/Preview nas URLs permitidas e configure as credenciais e o redirect URI exigidos pelo Supabase e pelo provedor.
 4. Cadastre/valide os dados Pix no painel antes de aceitar pagamentos. A configuração Pix desta versão continua guardada neste navegador; autenticação, perfis, produtos e pedidos são remotos.
 
-O painel continua atrás de `?tvx_painel=8526` e da senha SHA-256 existente, mas operações remotas também exigem sessão Supabase autenticada e `perfis_clientes.is_admin = true`. O parâmetro e o hash no cliente são apenas uma barreira adicional, não um segredo de servidor. O papel Admin é imposto pelo RLS e pelas RPCs.
+A rota principal de administração é [`admin.html`](./admin.html). Após login, retorno do OAuth ou restauração de sessão, a loja redireciona automaticamente os perfis autorizados. A página verifica a sessão e exige `isAdmin === true`, derivado estritamente de `perfis_clientes.is_admin === true`, antes de exibir o painel. O acesso legado por `?tvx_painel=8526` e hash SHA-256 pode continuar disponível como barreira visual secundária; eles não concedem permissão. O papel Admin é imposto pelo RLS e pelas RPCs.
 
 ## Preview local
 
@@ -23,4 +23,4 @@ A rota de direção é consultada nos bastidores pelo proxy Directions do Manus 
 
 ## Testes
 
-`node --test tests/*.test.mjs` verifica as regras de domínio, limites de frete, estoque, contas e BR Code. `node --check src/app.mjs` verifica a sintaxe do módulo.
+`node --test tests/*.test.mjs` verifica as regras de domínio, limites de frete, estoque, contas, perfil Admin e BR Code. `node --check src/app.mjs` e `node --check src/admin.mjs` verificam a sintaxe dos módulos da loja e da administração.

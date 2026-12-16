@@ -59,6 +59,13 @@ let routeTimer = null;
 let routeRequestId = 0;
 let isRoutePending = false;
 let isCalculatingRoute = false;
+let adminNavigationStarted = false;
+
+function redirectAdminDashboard() {
+  if (adminNavigationStarted || /\/admin\.html\/?$/.test(window.location.pathname)) return;
+  adminNavigationStarted = true;
+  window.location.replace(new URL('./admin.html', window.location.href).href);
+}
 
 const productGrid = $('#product-grid');
 const filterList = $('#filter-list');
@@ -204,6 +211,7 @@ function applyAccountDefaults(forceAddress = false) {
 }
 async function finishCustomerLogin(account) {
   currentUser = account;
+  if (account?.isAdmin === true) { redirectAdminDashboard(); return; }
   applyAccountDefaults(true);
   updateAccountHeader();
   renderCart();
@@ -1073,7 +1081,11 @@ supabase.auth.onAuthStateChange((event, session) => {
   if (event === 'SIGNED_OUT') { currentUser = null; pendingOrders = []; isAdmin = false; $('#admin-login-view').hidden = false; $('#admin-panel-view').hidden = true; updateAccountHeader(); renderCart(); }
   else if (session?.user && ['SIGNED_IN','INITIAL_SESSION','TOKEN_REFRESHED','USER_UPDATED'].includes(event)) {
     queueMicrotask(async () => {
-      try { currentUser = await fetchProfile(session.user); updateAccountHeader(); applyAccountDefaults(); renderCart(); await loadCustomerOrders(); }
+      try {
+        currentUser = await fetchProfile(session.user);
+        if (currentUser?.isAdmin === true) { redirectAdminDashboard(); return; }
+        updateAccountHeader(); applyAccountDefaults(); renderCart(); await loadCustomerOrders();
+      }
       catch (error) { console.error('Falha ao carregar perfil:', error); }
     });
   }
@@ -1087,6 +1099,7 @@ async function initializeRemoteData() {
     renderAll();
     if (session?.user) {
       currentUser = await fetchProfile(session.user); updateAccountHeader(); applyAccountDefaults();
+      if (currentUser?.isAdmin === true) { redirectAdminDashboard(); return; }
       await loadCustomerOrders();
     }
     if (isAdmin) await refreshAdminOrders();
