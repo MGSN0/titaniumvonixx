@@ -58,3 +58,9 @@
 .hero .button-primary{margin-top:26px}
 @media(max-width:900px){.hero{min-height:290px}.hero-copy{padding:46px 28px}}
 @media(max-width:640px){.hero{min-height:260px;border-radius:23px}.hero-copy{padding:38px 20px}.hero h1{font-size:clamp(34px,9vw,46px)}.hero-copy>p{margin-top:15px;font-size:12px}.hero .button-primary{margin-top:22px}}
+
+
+/* Link do Painel Admin no cabeçalho público, exibido somente a perfis autorizados. */
+.admin-trigger{height:42px;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #bae6fd;border-radius:11px;background:#f0f9ff;padding:0 10px;color:#0369a1;font-size:11px;font-weight:800;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}.admin-trigger:hover{border-color:#7dd3fc;background:#e0f2fe;color:#075985}.admin-trigger:focus-visible{outline:2px solid #06b6d4;outline-offset:2px}.admin-trigger svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.admin-trigger .admin-label-compact{display:none}
+@media(max-width:640px){.admin-trigger{height:38px;gap:4px;padding:0 7px;font-size:9px}.admin-trigger svg{width:14px;height:14px}}
+@media(max-width:400px){.admin-trigger .admin-label-full{display:none}.admin-trigger .admin-label-compact{display:inline}}

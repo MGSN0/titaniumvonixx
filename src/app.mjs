@@ -1,6 +1,7 @@
 import { BRANDS, CATEGORIES, FILTERS, INITIAL_PRODUCTS, buildOrderMessage, buildPixPayload, calculateShipping, calculateTotal, deductOrderStock, filterCatalog, formatBRL, getMapsUrl, getFreightSummary, isProductAvailable, normalizeProduct, placeholderFor, sha256Hex } from './core.mjs';
 import { getFastestDrivingRoute } from './maps.mjs';
 import { firstName, normalizeEmail } from './accounts.mjs';
+import { ADMIN_STORE_VISIT_KEY, ADMIN_LOGIN_INTENT_KEY, shouldRedirectAdminAfterAuth } from './admin-navigation.mjs';
 import { supabase, fetchProducts, saveProduct as saveRemoteProduct, addStock as addRemoteStock, deleteProduct as deleteRemoteProduct, replaceProducts, fetchOrders, fetchCustomerOrders, createRemoteOrder, confirmRemoteOrder, cancelRemoteOrder, fetchProfile, saveProfile } from './supabase-data.mjs';
 
 // Para trocar a senha, gere o SHA-256 da nova senha e substitua este valor hexadecimal.
@@ -61,8 +62,28 @@ let isRoutePending = false;
 let isCalculatingRoute = false;
 let adminNavigationStarted = false;
 
+function readSessionFlag(key) {
+  try { return sessionStorage.getItem(key) === '1'; } catch { return false; }
+}
+function writeSessionFlag(key, value) {
+  try {
+    if (value) sessionStorage.setItem(key, '1');
+    else sessionStorage.removeItem(key);
+  } catch { /* A navegação continua disponível se o navegador bloquear sessionStorage. */ }
+}
+function beginExplicitLogin() {
+  writeSessionFlag(ADMIN_STORE_VISIT_KEY, false);
+  writeSessionFlag(ADMIN_LOGIN_INTENT_KEY, true);
+}
+function consumeAdminLoginIntent() {
+  const requested = readSessionFlag(ADMIN_LOGIN_INTENT_KEY);
+  writeSessionFlag(ADMIN_LOGIN_INTENT_KEY, false);
+  return shouldRedirectAdminAfterAuth({ isAdmin: currentUser?.isAdmin, loginIntent: requested, visitingStore: readSessionFlag(ADMIN_STORE_VISIT_KEY) });
+}
 function redirectAdminDashboard() {
   if (adminNavigationStarted || /\/admin\.html\/?$/.test(window.location.pathname)) return;
+  writeSessionFlag(ADMIN_STORE_VISIT_KEY, false);
+  writeSessionFlag(ADMIN_LOGIN_INTENT_KEY, false);
   adminNavigationStarted = true;
   window.location.replace(new URL('./admin.html', window.location.href).href);
 }
@@ -157,9 +178,11 @@ function clearAccountFeedback() {
 function updateAccountHeader() {
   const label = $('#account-label');
   const trigger = $('#account-trigger');
+  const adminLink = $('#admin-dashboard-link');
   const compact = window.matchMedia('(max-width: 640px)').matches;
   label.textContent = currentUser ? `Olá, ${firstName(currentUser.name) || 'Cliente'}` : compact ? 'Entrar' : 'Entrar / Cadastrar';
   trigger.setAttribute('aria-label', currentUser ? `Olá, ${firstName(currentUser.name) || 'Cliente'}. Abrir opções da conta` : 'Entrar / Cadastrar');
+  if (adminLink) adminLink.hidden = currentUser?.isAdmin !== true;
   $('#account-menu-email').textContent = currentUser?.email || '';
   trigger.setAttribute('aria-expanded', String(!accountMenu.hidden));
 }
@@ -211,6 +234,7 @@ function applyAccountDefaults(forceAddress = false) {
 }
 async function finishCustomerLogin(account) {
   currentUser = account;
+  writeSessionFlag(ADMIN_LOGIN_INTENT_KEY, false);
   if (account?.isAdmin === true) { redirectAdminDashboard(); return; }
   applyAccountDefaults(true);
   updateAccountHeader();
@@ -227,6 +251,8 @@ async function logoutCustomer() {
   const { error } = await supabase.auth.signOut();
   if (error) { toast(error.message || 'Não foi possível encerrar a sessão.', 'error'); return; }
   currentUser = null;
+  writeSessionFlag(ADMIN_STORE_VISIT_KEY, false);
+  writeSessionFlag(ADMIN_LOGIN_INTENT_KEY, false);
   pendingOrders = [];
   accountMenu.hidden = true;
   updateAccountHeader();
@@ -829,6 +855,10 @@ $('#account-trigger').addEventListener('click', () => {
   accountMenu.hidden = !accountMenu.hidden;
   updateAccountHeader();
 });
+$('#admin-dashboard-link')?.addEventListener('click', () => {
+  writeSessionFlag(ADMIN_STORE_VISIT_KEY, false);
+  writeSessionFlag(ADMIN_LOGIN_INTENT_KEY, false);
+});
 accountMenu.addEventListener('click', (event) => {
   const action = event.target.closest('[data-account-action]')?.dataset.accountAction;
   if (action === 'profile') openProfileModal();
@@ -847,13 +877,15 @@ $('#auth-tabs').addEventListener('click', (event) => {
 });
 $('#login-form').addEventListener('submit', async (event) => {
   event.preventDefault(); clearAccountFeedback();
+  beginExplicitLogin();
   const { data, error } = await supabase.auth.signInWithPassword({ email: normalizeEmail($('#login-email').value), password: $('#login-password').value });
-  if (error) { showAccountFeedback('login-feedback', 'E-mail ou senha não conferem. Confira seus dados e tente novamente.', true); return; }
+  if (error) { writeSessionFlag(ADMIN_LOGIN_INTENT_KEY, false); showAccountFeedback('login-feedback', 'E-mail ou senha não conferem. Confira seus dados e tente novamente.', true); return; }
   try { await finishCustomerLogin(await fetchProfile(data.user)); }
   catch (profileError) { showAccountFeedback('login-feedback', profileError.message || 'Não foi possível carregar seu perfil.', true); }
 });
 $('#register-form').addEventListener('submit', async (event) => {
   event.preventDefault(); clearAccountFeedback();
+  beginExplicitLogin();
   const name = $('#register-name').value.trim();
   const phone = $('#register-phone').value.trim();
   const address = $('#register-address').value.trim();
@@ -862,8 +894,8 @@ $('#register-form').addEventListener('submit', async (event) => {
     password: $('#register-password').value,
     options: { data: { nome_completo: name, whatsapp: phone, endereco_padrao: address } },
   });
-  if (error) { showAccountFeedback('register-feedback', error.message || 'Não foi possível criar sua conta.', true); return; }
-  if (!data.session) { showAccountFeedback('register-feedback', 'Cadastro iniciado. Confirme seu e-mail e depois entre na conta.', false); return; }
+  if (error) { writeSessionFlag(ADMIN_LOGIN_INTENT_KEY, false); showAccountFeedback('register-feedback', error.message || 'Não foi possível criar sua conta.', true); return; }
+  if (!data.session) { writeSessionFlag(ADMIN_LOGIN_INTENT_KEY, false); showAccountFeedback('register-feedback', 'Cadastro iniciado. Confirme seu e-mail e depois entre na conta.', false); return; }
   try { await finishCustomerLogin(await fetchProfile(data.user)); }
   catch (profileError) { showAccountFeedback('register-feedback', profileError.message || 'Conta criada, mas não foi possível ler seu perfil.', true); }
 });
@@ -871,8 +903,9 @@ $('#social-buttons').addEventListener('click', async (event) => {
   const button = event.target.closest('[data-social-provider]');
   if (!button) return;
   const provider = { microsoft: 'azure', google: 'google', apple: 'apple' }[button.dataset.socialProvider];
+  beginExplicitLogin();
   const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: window.location.href } });
-  if (error) toast(`Não foi possível iniciar o acesso social. Habilite o provedor ${provider} no Supabase Auth.`, 'error');
+  if (error) { writeSessionFlag(ADMIN_LOGIN_INTENT_KEY, false); toast(`Não foi possível iniciar o acesso social. Habilite o provedor ${provider} no Supabase Auth.`, 'error'); }
 });
 $('#profile-form').addEventListener('submit', async (event) => {
   event.preventDefault(); if (!currentUser) return;
@@ -1078,12 +1111,13 @@ document.addEventListener('keydown', (event) => {
   }
 });
 supabase.auth.onAuthStateChange((event, session) => {
-  if (event === 'SIGNED_OUT') { currentUser = null; pendingOrders = []; isAdmin = false; $('#admin-login-view').hidden = false; $('#admin-panel-view').hidden = true; updateAccountHeader(); renderCart(); }
+  if (event === 'SIGNED_OUT') { currentUser = null; pendingOrders = []; isAdmin = false; writeSessionFlag(ADMIN_STORE_VISIT_KEY, false); writeSessionFlag(ADMIN_LOGIN_INTENT_KEY, false); $('#admin-login-view').hidden = false; $('#admin-panel-view').hidden = true; updateAccountHeader(); renderCart(); }
   else if (session?.user && ['SIGNED_IN','INITIAL_SESSION','TOKEN_REFRESHED','USER_UPDATED'].includes(event)) {
     queueMicrotask(async () => {
       try {
         currentUser = await fetchProfile(session.user);
-        if (currentUser?.isAdmin === true) { redirectAdminDashboard(); return; }
+        if (currentUser?.isAdmin === true && consumeAdminLoginIntent()) { redirectAdminDashboard(); return; }
+        if (currentUser?.isAdmin !== true) writeSessionFlag(ADMIN_LOGIN_INTENT_KEY, false);
         updateAccountHeader(); applyAccountDefaults(); renderCart(); await loadCustomerOrders();
       }
       catch (error) { console.error('Falha ao carregar perfil:', error); }
@@ -1099,9 +1133,10 @@ async function initializeRemoteData() {
     renderAll();
     if (session?.user) {
       currentUser = await fetchProfile(session.user); updateAccountHeader(); applyAccountDefaults();
-      if (currentUser?.isAdmin === true) { redirectAdminDashboard(); return; }
+      if (currentUser?.isAdmin === true && consumeAdminLoginIntent()) { redirectAdminDashboard(); return; }
+      if (currentUser?.isAdmin !== true) writeSessionFlag(ADMIN_LOGIN_INTENT_KEY, false);
       await loadCustomerOrders();
-    }
+    } else writeSessionFlag(ADMIN_LOGIN_INTENT_KEY, false);
     if (isAdmin) await refreshAdminOrders();
     supabase.channel('titanium-products').on('postgres_changes', { event: '*', schema: 'public', table: 'produtos' }, async () => {
       try { products = await fetchProducts(); renderAll(); if (isAdmin) renderAdminProducts(); }

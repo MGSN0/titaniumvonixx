@@ -1,4 +1,5 @@
 import { BRANDS, CATEGORIES, INITIAL_PRODUCTS, formatBRL, normalizeProduct } from './core.mjs';
+import { ADMIN_STORE_VISIT_KEY, ADMIN_LOGIN_INTENT_KEY } from './admin-navigation.mjs';
 import { supabase, fetchProfile, fetchProducts, saveProduct as saveRemoteProduct, addStock, deleteProduct, fetchOrders, confirmRemoteOrder, cancelRemoteOrder, updateRemoteOrderOperationalStatus, replaceProducts } from './supabase-data.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -24,6 +25,15 @@ let adminUser = null;
 let productChannel = null;
 let orderChannel = null;
 let noticeTimer = null;
+
+document.querySelectorAll('[data-admin-store-link]').forEach((link) => {
+  link.addEventListener('click', () => {
+    try {
+      sessionStorage.setItem(ADMIN_STORE_VISIT_KEY, '1');
+      sessionStorage.removeItem(ADMIN_LOGIN_INTENT_KEY);
+    } catch { /* A navegação para a loja não deve ser bloqueada por restrições do navegador. */ }
+  });
+});
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
