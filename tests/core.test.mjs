@@ -86,6 +86,8 @@ test('quantidade padrão e normalização preservam JSON legado e sinalizam sald
   const legacy = normalizeProduct({ name: 'Produto legado', brand: 'Vonixx', category: 'Lavagem', price: 10, description: 'Descrição' });
   assert.equal(legacy.inStock, true);
   assert.equal(legacy.stockQty, 10);
+  assert.equal(legacy.active, true);
+  assert.equal(normalizeProduct({ ...legacy, active: false }).active, false);
   assert.equal(normalizeProduct({ ...legacy, inStock: false }).inStock, true);
   assert.equal(normalizeProduct({ ...legacy, stockQty: 0 }).inStock, false);
   assert.throws(() => normalizeProduct({ ...legacy, stockQty: -1 }), /Quantidade em estoque inválida/);
@@ -101,6 +103,7 @@ test('normalização deriva disponibilidade diretamente do saldo numérico', () 
 });
 test('disponibilidade depende do sinalizador e de saldo positivo', () => {
   assert.equal(isProductAvailable(INITIAL_PRODUCTS[0]), true);
+  assert.equal(isProductAvailable({ ...INITIAL_PRODUCTS[0], active: false }), false);
   assert.equal(isProductAvailable({ ...INITIAL_PRODUCTS[0], stockQty: 0 }), false);
   assert.equal(isProductAvailable({ ...INITIAL_PRODUCTS[0], inStock: false }), false);
 });

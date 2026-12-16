@@ -21,6 +21,7 @@ export function productFromRow(row) {
     image: row.imagem_url || '',
     stockQty: Number(row.stock_qty) || 0,
     inStock: Number(row.stock_qty) > 0,
+    active: row.ativo !== false,
   };
 }
 
@@ -34,6 +35,7 @@ export function productToRow(product) {
     preco: Number(product.price),
     imagem_url: product.image || null,
     stock_qty: Number(product.stockQty),
+    ativo: product.active !== false,
   };
 }
 
@@ -51,6 +53,8 @@ export function profileFromRow(user, row = {}) {
 
 export function orderFromRow(row) {
   const status = { pendente: 'Aguardando Pagamento', pago: 'Pago / Estoque Atualizado', cancelado: 'Cancelado' }[row.status] || row.status;
+  const operationalStatusCode = row.status_operacional || 'pendente';
+  const operationalStatus = { pendente: 'Pendente de separação', separado: 'Separado', enviado: 'Enviado', concluido: 'Concluído' }[operationalStatusCode] || 'Pendente de separação';
   return {
     id: row.id,
     createdAt: row.created_at,
@@ -72,6 +76,8 @@ export function orderFromRow(row) {
     shippingDescription: row.descricao_frete || '',
     total: Number(row.total) || 0,
     status,
+    operationalStatusCode,
+    operationalStatus,
   };
 }
 
@@ -136,6 +142,14 @@ export async function confirmRemoteOrder(id) {
 
 export async function cancelRemoteOrder(id) {
   const result = await supabase.rpc('cancelar_pedido', { p_pedido_id: id });
+  throwIfError(result);
+}
+
+export async function updateRemoteOrderOperationalStatus(id, status) {
+  const result = await supabase.rpc('atualizar_status_operacional_pedido', {
+    p_pedido_id: id,
+    p_status_operacional: status,
+  });
   throwIfError(result);
 }
 

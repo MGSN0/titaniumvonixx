@@ -8,7 +8,7 @@ Manter a vitrine responsiva existente, preservando o logo original e a identidad
 
 - Cabeçalho com logo, busca, carrinho e conta do cliente; sem botão Admin visível. Após login, retorno OAuth ou restauração de sessão, perfis administrativos são redirecionados para `admin.html`; `?tvx_painel=8526` permanece somente como entrada legada ao modal.
 - Hero responsivo e enxuto, contendo apenas o título “Brilho e Proteção Profissional para o Seu Carro”, a linha “Vonixx • Vintex • Razux • Zacs” e o botão “Ver Catálogo”; remover slogans, selos, contadores e ornamentos do banner. Preservar marcas, filtros, catálogo, cores, checkout Pix/cartão demonstrativo, contatos e localização da loja.
-- Catálogo inicial contém os seis produtos previamente definidos em `src/core.mjs` e `supabase/setup.sql`; os produtos servidos pela vitrine vêm do Supabase. Produtos têm `inStock`/`stockQty`; saldo não é exibido ao cliente e estoque zerado bloqueia compra. Admin consegue editar, repor, exportar/importar JSON, restaurar padrão e excluir produtos remotos.
+- Catálogo inicial contém os seis produtos previamente definidos em `src/core.mjs` e `supabase/setup.sql`; os produtos servidos pela vitrine vêm do Supabase. Produtos têm `inStock`/`stockQty` e um sinalizador `active` independente. Itens inativos ficam ocultos; saldo não é exibido ao cliente e estoque zerado bloqueia compra. JSON antigo sem `active` mantém todos os itens ativos. Admin consegue editar, repor, exportar/importar JSON, restaurar padrão, ativar/ocultar e excluir produtos remotos.
 - Alterações públicas de catálogo são sincronizadas por leitura Supabase e canal realtime; indisponibilidade/configuração ausente deve ser comunicada, sem apresentar gravação local como sucesso remoto.
 
 ## Autenticação, perfil e histórico
@@ -28,14 +28,15 @@ Manter a vitrine responsiva existente, preservando o logo original e a identidad
 
 ## Administração e pagamentos
 
-- A página dedicada `admin.html` é o destino principal dos administradores e mantém o conteúdo oculto até confirmar sessão e perfil Supabase com `isAdmin === true` (mapeado exclusivamente de `is_admin === true`). Usuários sem autorização não veem o painel. O fluxo e a página da loja continuam inalterados para clientes comuns.
+- A página dedicada `admin.html` é o destino principal dos administradores e mantém o conteúdo oculto até confirmar sessão e perfil Supabase com `isAdmin === true` (mapeado exclusivamente de `is_admin === true`). Usuários sem autorização não veem o painel. A primeira aba é **Pedidos**; **Produtos e estoque** e **Configurações da Loja** ficam em painéis separados. A troca entre abas é instantânea, sem recarga.
 - O modal legado `?tvx_painel=8526` e seu hash SHA-256 podem permanecer como barreira visual secundária; não concedem autorização sem perfil Supabase. RLS valida cada escrita e as RPCs sensíveis verificam autorização.
-- Gestão remota de produtos e pedidos, filtro por status, Pix configurável no painel (nesta versão permanece no armazenamento local do navegador).
+- Gestão remota de produtos e pedidos, filtro por status, cadastro e edição de preço/estoque/imagem, reposição rápida e controle Ativo/Oculto no catálogo. Contadores exibem pedidos pendentes/em andamento e produtos.
+- Pedido mantém status financeiro separado de `status_operacional` (`pendente`, `separado`, `enviado`, `concluido`). A RPC de etapas exige perfil Admin e pagamento confirmado. Atualizar uma etapa operacional nunca baixa estoque; a baixa continua exclusivamente na confirmação financeira transacional. A aba Configurações da Loja edita os dados Pix, que permanecem no armazenamento local do navegador.
 - Pix usa BR Code EMV local, QR e valor total; só habilitar geração útil após os dados de recebedor serem configurados e conferidos pelo lojista. Cartão permanece demonstração sem adquirente, envio, persistência dos dados ou cobrança.
 
 ## Limites e configuração obrigatória
 
-- O responsável precisa executar `supabase/setup.sql`, cadastrar/promover a conta administradora e configurar e-mail/redirect URLs. OAuth depende das credenciais e ativação no painel Supabase.
+- O responsável precisa executar `supabase/setup.sql` em projetos novos. Projetos já configurados precisam aplicar `supabase/migrations/20261216_admin_order_workflow.sql` para adicionar `status_operacional`, `ativo` e atualizar a RPC de importação JSON. Também é necessário cadastrar/promover a conta administradora e configurar e-mail/redirect URLs. OAuth depende das credenciais e ativação no painel Supabase.
 - A chave publishable/anon é pública por desenho; o banco deve permanecer protegido por RLS e funções security-definer validadas. A service-role key nunca deve ser colocada no HTML.
 - O frontend estático consulta Directions por meio do proxy de mapas do Manus; `MANUS_API_URL` e `MANUS_API_BROWSER_KEY` são configuração browser-safe gerada no build/Preview. `MANUS_API_KEY` não é exposta ao navegador. O proxy precisa estar configurado e disponível; sem rota válida a entrega não pode ser finalizada. Pix e cartão não são processados/confirmados por gateway.
 - Carrinho, distância/endereço temporários e configurações Pix desta versão ficam no localStorage. Autenticação, perfis, catálogo, pedidos e baixa de estoque são remotos; disponibilidade depende do Supabase estar corretamente configurado e online.

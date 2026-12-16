@@ -19,7 +19,7 @@ export const INITIAL_PRODUCTS = [
   { id: 'delet-limpador-pneus-borrachas-500ml', name: 'Delet Limpador de Pneus e Borrachas 500ml', brand: 'Vintex', category: 'Pneus e Plásticos', price: 39.90, description: 'Limpador de alta performance desenvolvido para remoção de sujeira severa em pneus e borrachas.', inStock: true, stockQty: 10 },
   { id: 'makker-restaurador-plasticos-500ml', name: 'Makker Restaurador de Plásticos 500ml', brand: 'Razux', category: 'Pneus e Plásticos', price: 44.90, description: 'Renovador e condicionador de plásticos externos que devolve o aspecto original sem engordurar.', inStock: true, stockQty: 10 },
   { id: 'higicouro-limpador-couro-500ml', name: 'Higicouro Limpador de Couro 500ml', brand: 'Zacs', category: 'Limpeza Interna', price: 36.90, description: 'Limpador de couro desenvolvido para remover impurezas e renovar sem ressecar o material.', inStock: true, stockQty: 10 },
-].map((product) => ({ ...product, image: placeholderFor(product.name) }));
+].map((product) => ({ ...product, image: placeholderFor(product.name), active: true }));
 
 export function formatBRL(value) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value) || 0);
@@ -66,11 +66,11 @@ export function normalizeProduct(input, index = 0) {
   const rawStockQty = input.stockQty === undefined || input.stockQty === null ? 10 : Number(input.stockQty);
   if (!Number.isSafeInteger(rawStockQty) || rawStockQty < 0) throw new TypeError(`Quantidade em estoque inválida no produto “${name}”.`);
   const inStock = rawStockQty > 0;
-  return { id, name, brand, category, price: Math.round(price * 100) / 100, description, image, inStock, stockQty: rawStockQty };
+  return { id, name, brand, category, price: Math.round(price * 100) / 100, description, image, inStock, stockQty: rawStockQty, active: input.active !== false };
 }
 
 export function isProductAvailable(product) {
-  return product?.inStock === true && Number.isSafeInteger(Number(product.stockQty)) && Number(product.stockQty) > 0;
+  return product?.active !== false && product?.inStock === true && Number.isSafeInteger(Number(product.stockQty)) && Number(product.stockQty) > 0;
 }
 
 export function deductOrderStock(products, orderItems = []) {

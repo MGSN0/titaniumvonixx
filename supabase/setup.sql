@@ -23,9 +23,11 @@ create table if not exists public.produtos (
   preco numeric(12,2) not null check (preco > 0),
   imagem_url text,
   stock_qty integer not null default 10 check (stock_qty >= 0),
+  ativo boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.produtos add column if not exists ativo boolean not null default true;
 
 create table if not exists public.pedidos (
   id uuid primary key default gen_random_uuid(),
@@ -44,14 +46,26 @@ create table if not exists public.pedidos (
   frete numeric(12,2) not null default 0 check (frete >= 0),
   total numeric(12,2) not null check (total >= 0),
   status text not null default 'pendente' check (status in ('pendente','pago','cancelado')),
+  status_operacional text not null default 'pendente',
+  constraint pedidos_status_operacional_check check (status_operacional in ('pendente','separado','enviado','concluido')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
 alter table public.pedidos add column if not exists observacao text not null default '';
+alter table public.pedidos add column if not exists status_operacional text not null default 'pendente';
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'pedidos_status_operacional_check' and conrelid = 'public.pedidos'::regclass) then
+    alter table public.pedidos add constraint pedidos_status_operacional_check
+      check (status_operacional in ('pendente','separado','enviado','concluido'));
+  end if;
+end;
+$$;
 
 create index if not exists pedidos_cliente_created_idx on public.pedidos(cliente_id, created_at desc);
 create index if not exists pedidos_status_created_idx on public.pedidos(status, created_at desc);
+create index if not exists pedidos_status_operacional_created_idx on public.pedidos(status_operacional, created_at desc);
 
 create or replace function public.is_admin()
 returns boolean
@@ -180,6 +194,7 @@ begin
     if v_quantity < 1 or v_quantity > 99 then raise exception 'Quantidade inválida.'; end if;
     select * into v_product from public.produtos where id = v_item->>'product_id';
     if not found then raise exception 'Produto não encontrado.'; end if;
+    if v_product.ativo is not true then raise exception 'Produto indisponível no catálogo: %.', v_product.nome; end if;
     if v_product.stock_qty < v_quantity then raise exception 'Estoque insuficiente para %.', v_product.nome; end if;
     v_subtotal := v_subtotal + v_product.preco * v_quantity;
     v_items := v_items || jsonb_build_array(jsonb_build_object(
@@ -233,7 +248,7 @@ begin
       where id = v_product_id and stock_qty >= v_quantity;
     if not found then raise exception 'Estoque insuficiente para concluir o pedido (%).', v_item->>'nome'; end if;
   end loop;
-  update public.pedidos set status = 'pago', updated_at = now() where id = p_pedido_id;
+  update public.pedidos set status = 'pago', status_operacional = 'pendente', updated_at = now() where id = p_pedido_id;
 end;
 $$;
 grant execute on function public.confirmar_pagamento_pedido(uuid) to authenticated;
@@ -270,6 +285,24 @@ end;
 $$;
 grant execute on function public.cancelar_pedido(uuid) to authenticated;
 
+create or replace function public.atualizar_status_operacional_pedido(p_pedido_id uuid, p_status_operacional text)
+returns void
+language plpgsql security definer
+set search_path = ''
+as $$
+declare v_order public.pedidos%rowtype;
+begin
+  if not public.is_admin() then raise exception 'Ação exclusiva para administradores.'; end if;
+  if p_status_operacional not in ('pendente','separado','enviado','concluido') then raise exception 'Etapa operacional inválida.'; end if;
+  select * into v_order from public.pedidos where id = p_pedido_id for update;
+  if not found then raise exception 'Pedido não encontrado.'; end if;
+  if v_order.status <> 'pago' then raise exception 'Confirme o pagamento antes de atualizar a etapa do pedido.'; end if;
+  update public.pedidos set status_operacional = p_status_operacional, updated_at = now() where id = p_pedido_id;
+end;
+$$;
+revoke all on function public.atualizar_status_operacional_pedido(uuid,text) from public;
+grant execute on function public.atualizar_status_operacional_pedido(uuid,text) to authenticated;
+
 create or replace function public.replace_products(p_products jsonb)
 returns void
 language plpgsql security definer
@@ -279,11 +312,11 @@ begin
   if not public.is_admin() then raise exception 'Ação exclusiva para administradores.'; end if;
   if jsonb_typeof(p_products) <> 'array' then raise exception 'O conteúdo precisa ser uma lista de produtos.'; end if;
   delete from public.produtos;
-  insert into public.produtos (id, nome, marca, categoria, descricao, preco, imagem_url, stock_qty)
-  select x.id, x.nome, x.marca, x.categoria, x.descricao, x.preco, x.imagem_url, x.stock_qty
+  insert into public.produtos (id, nome, marca, categoria, descricao, preco, imagem_url, stock_qty, ativo)
+  select x.id, x.nome, x.marca, x.categoria, x.descricao, x.preco, x.imagem_url, x.stock_qty, coalesce(x.ativo, true)
   from jsonb_to_recordset(p_products) as x(
     id text, nome text, marca text, categoria text, descricao text,
-    preco numeric, imagem_url text, stock_qty integer
+    preco numeric, imagem_url text, stock_qty integer, ativo boolean
   );
 end;
 $$;

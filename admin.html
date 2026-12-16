@@ -53,17 +53,19 @@
     <div id="admin-notice" class="admin-notice" role="status" aria-live="polite" hidden></div>
 
     <section class="admin-stats" aria-label="Resumo da loja">
-      <article class="admin-stat-card"><span>Produtos no catálogo</span><strong id="stat-products">—</strong></article>
+      <article class="admin-stat-card"><span>Pedidos aguardando pagamento</span><strong id="stat-pending-orders">—</strong></article>
+      <article class="admin-stat-card"><span>Pedidos em andamento</span><strong id="stat-processing-orders">—</strong></article>
+      <article class="admin-stat-card"><span>Produtos cadastrados</span><strong id="stat-products">—</strong></article>
       <article class="admin-stat-card"><span>Produtos esgotados</span><strong id="stat-out-of-stock">—</strong></article>
-      <article class="admin-stat-card"><span>Pedidos pendentes</span><strong id="stat-pending-orders">—</strong></article>
     </section>
 
-    <nav class="admin-section-nav" aria-label="Seções administrativas">
-      <a href="#admin-products">Produtos e estoque</a>
-      <a href="#admin-orders">Pedidos</a>
+    <nav class="admin-section-nav" role="tablist" aria-label="Seções administrativas">
+      <button class="admin-tab is-active" id="tab-orders" type="button" role="tab" aria-selected="true" aria-controls="admin-orders" data-admin-tab="orders">Pedidos</button>
+      <button class="admin-tab" id="tab-products" type="button" role="tab" aria-selected="false" aria-controls="admin-products" data-admin-tab="products" tabindex="-1">Produtos e estoque</button>
+      <button class="admin-tab" id="tab-settings" type="button" role="tab" aria-selected="false" aria-controls="admin-settings" data-admin-tab="settings" tabindex="-1">Configurações da Loja</button>
     </nav>
 
-    <section class="admin-section" id="admin-products" aria-labelledby="products-heading">
+    <section class="admin-section" id="admin-products" data-admin-view="products" role="tabpanel" aria-labelledby="tab-products" hidden>
       <div class="admin-section-heading">
         <div><span class="admin-eyebrow">CATÁLOGO</span><h2 id="products-heading">Produtos e estoque</h2></div>
         <button class="admin-button admin-button-primary" id="new-product" type="button">Novo produto</button>
@@ -71,7 +73,7 @@
       <div class="admin-product-layout">
         <form class="admin-panel-card admin-product-form" id="product-form">
           <input type="hidden" id="edit-product-id">
-          <div class="admin-card-heading"><h3 id="product-form-heading">Cadastrar produto</h3><p>O estado de disponibilidade acompanha a quantidade informada.</p></div>
+          <div class="admin-card-heading"><h3 id="product-form-heading">Cadastrar produto</h3><p>Estoque e exibição no catálogo são controles independentes.</p></div>
           <label for="product-name">Nome do produto</label>
           <input id="product-name" name="name" maxlength="100" required>
           <div class="admin-form-grid">
@@ -87,6 +89,7 @@
           <textarea id="product-description" maxlength="240" rows="3" required></textarea>
           <label for="product-image">URL da imagem (opcional)</label>
           <input id="product-image" type="url" placeholder="https://…">
+          <label class="admin-checkbox-row" for="product-active"><input id="product-active" type="checkbox" checked><span>Exibir este produto no catálogo</span></label>
           <div class="admin-stock-entry" id="stock-entry-wrap" hidden>
             <label for="stock-entry-qty">Adicionar entrada de estoque (+ unidades)</label>
             <div class="admin-stock-entry-row"><input id="stock-entry-qty" type="number" min="1" step="1" value="1"><button class="admin-button admin-button-muted" id="add-stock" type="button">Somar</button></div>
@@ -103,7 +106,7 @@
       </div>
     </section>
 
-    <section class="admin-section" id="admin-orders" aria-labelledby="orders-heading">
+    <section class="admin-section" id="admin-orders" data-admin-view="orders" role="tabpanel" aria-labelledby="tab-orders">
       <div class="admin-section-heading admin-orders-heading">
         <div><span class="admin-eyebrow">VENDAS</span><h2 id="orders-heading">Pedidos</h2></div>
         <label class="admin-order-filter" for="order-status-filter">Filtrar por status
@@ -112,10 +115,30 @@
             <option value="Aguardando Pagamento">Aguardando Pagamento</option>
             <option value="Pago / Estoque Atualizado">Pago / Estoque Atualizado</option>
             <option value="Cancelado">Cancelado</option>
+            <option value="operacional:pendente">Pendente de separação</option>
+            <option value="operacional:separado">Separado</option>
+            <option value="operacional:enviado">Enviado</option>
+            <option value="operacional:concluido">Concluído</option>
           </select>
         </label>
       </div>
       <div class="admin-order-list" id="admin-order-list"><p class="admin-empty">Carregando pedidos…</p></div>
+    </section>
+
+    <section class="admin-section" id="admin-settings" data-admin-view="settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+      <div class="admin-section-heading">
+        <div><span class="admin-eyebrow">PREFERÊNCIAS</span><h2>Configurações da Loja</h2></div>
+      </div>
+      <form class="admin-panel-card admin-settings-form" id="store-pix-form">
+        <div class="admin-card-heading"><h3>Dados para recebimento via Pix</h3><p>Esses dados ficam neste navegador, como no formulário Pix legado da loja. Após salvar, recarregue a vitrine para atualizar a sessão já aberta.</p></div>
+        <label for="store-pix-key">Chave Pix</label>
+        <input id="store-pix-key" name="pix-key" autocomplete="off" placeholder="CPF, e-mail, telefone ou chave aleatória">
+        <div class="admin-form-grid">
+          <div><label for="store-pix-name">Nome do recebedor</label><input id="store-pix-name" name="pix-name" maxlength="25" autocomplete="off" required></div>
+          <div><label for="store-pix-city">Cidade do recebedor</label><input id="store-pix-city" name="pix-city" maxlength="15" autocomplete="off" required></div>
+        </div>
+        <div class="admin-form-actions"><button class="admin-button admin-button-primary" type="submit">Salvar dados Pix</button></div>
+      </form>
     </section>
   </main>
 

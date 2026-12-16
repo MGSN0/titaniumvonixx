@@ -261,7 +261,7 @@ function productImageUrl(product) {
   return placeholderFor(product.name);
 }
 function renderProducts() {
-  const visible = filterCatalog(products, activeFilter, searchTerm);
+  const visible = filterCatalog(products.filter((product) => product.active !== false), activeFilter, searchTerm);
   $('#product-count').textContent = String(visible.length).padStart(2, '0');
   emptyProducts.hidden = visible.length !== 0;
   productGrid.hidden = visible.length === 0;

@@ -5,11 +5,14 @@ Vitrine responsiva em HTML, Tailwind por CDN e JavaScript ES Modules, com Supaba
 ## Preparação do Supabase
 
 1. Crie/abra o projeto Supabase e execute integralmente [`supabase/setup.sql`](./supabase/setup.sql) no SQL Editor. O script configura perfis, catálogo, pedidos, políticas RLS, RPCs de criação/confirmação/cancelamento e produtos iniciais.
+   Em um projeto já configurado, execute [`supabase/migrations/20261216_admin_order_workflow.sql`](./supabase/migrations/20261216_admin_order_workflow.sql) uma vez antes de usar as etapas operacionais e a opção de ocultar produtos no catálogo. A migração é aditiva e preserva produtos existentes como ativos.
 2. Em Authentication, cadastre a conta da loja. Depois de entrar uma vez no site para criar o perfil, execute o `UPDATE` comentado no fim do SQL substituindo `SEU_EMAIL_ADMIN` pelo e-mail correto. A chave publishable/anon e o URL do projeto são usados no navegador; nunca use uma service-role key no frontend.
 3. Ative o provedor de e-mail/senha em Authentication. Para Google, Microsoft (Azure) ou Apple, ative o provedor correspondente, inclua o domínio publicado/Preview nas URLs permitidas e configure as credenciais e o redirect URI exigidos pelo Supabase e pelo provedor.
 4. Cadastre/valide os dados Pix no painel antes de aceitar pagamentos. A configuração Pix desta versão continua guardada neste navegador; autenticação, perfis, produtos e pedidos são remotos.
 
 A rota principal de administração é [`admin.html`](./admin.html). Após login, retorno do OAuth ou restauração de sessão, a loja redireciona automaticamente os perfis autorizados. A página verifica a sessão e exige `isAdmin === true`, derivado estritamente de `perfis_clientes.is_admin === true`, antes de exibir o painel. O acesso legado por `?tvx_painel=8526` e hash SHA-256 pode continuar disponível como barreira visual secundária; eles não concedem permissão. O papel Admin é imposto pelo RLS e pelas RPCs.
+
+O painel abre na aba **Pedidos**, com filtros, detalhes e atualizações rápidas. **Produtos e estoque** reúne cadastro, edição, reposição, preço, imagem e controle Ativo/Oculto; **Configurações da Loja** edita os dados Pix locais. A troca de aba ocorre sem recarregar a página. Para pedidos pagos, as etapas operacionais são independentes do status financeiro; só a RPC de confirmação de pagamento baixa o estoque.
 
 ## Preview local
 
@@ -23,4 +26,4 @@ A rota de direção é consultada nos bastidores pelo proxy Directions do Manus 
 
 ## Testes
 
-`node --test tests/*.test.mjs` verifica as regras de domínio, limites de frete, estoque, contas, perfil Admin e BR Code. `node --check src/app.mjs` e `node --check src/admin.mjs` verificam a sintaxe dos módulos da loja e da administração.
+`node --test tests/*.test.mjs` verifica as regras de domínio, limites de frete, estoque, contas, perfil Admin, status de catálogo e BR Code. `node --check src/app.mjs`, `node --check src/admin.mjs` e `node --check src/supabase-data.mjs` verificam a sintaxe dos módulos da loja, da administração e do Supabase.
